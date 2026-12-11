@@ -21,7 +21,7 @@ from pydantic import ConfigDict, Field
 
 from empire_core.gamedata import Collectable, EnumOrInt
 from empire_core.protocol.base import BaseRequest, BaseResponse, EmpireModel
-from empire_core.protocol.js import js_int, js_number_or_none, js_parse_int, js_string, js_truthy
+from empire_core.protocol.js import ClientInt, js_int, js_number_or_none, js_parse_int, js_string, js_truthy
 
 CORE_OK_STATUS = 10005
 """``CoreErrorIdConstants.OK`` (dll): core framework success status accepted by ``POLCommand`` alongside 0."""
@@ -275,8 +275,16 @@ class PrivateOfferOption(EmpireModel):
     @classmethod
     def from_raw(cls, index: int, entry: Any) -> PrivateOfferOption:
         data = _dict(entry)
-        coins_cost = js_int(data["costCurrencyNormal"]) if "costCurrencyNormal" in data else None
-        rubies_cost = js_int(data["costCurrencyPremium"]) if "costCurrencyPremium" in data else None
+        coins_cost = (
+            js_int(data["costCurrencyNormal"])
+            if "costCurrencyNormal" in data and data["costCurrencyNormal"] is not None
+            else None
+        )
+        rubies_cost = (
+            js_int(data["costCurrencyPremium"])
+            if "costCurrencyPremium" in data and data["costCurrencyPremium"] is not None
+            else None
+        )
         resource_cost = PrivateOfferResourceCost.from_raw(data.get("costEmpireResources"))
         auto_accept = js_truthy(data.get("autoAccept"))
 
@@ -714,12 +722,12 @@ class PrimeOfferEventResponse(BaseResponse):
 
     command = "core_poe"
 
-    event_type: int = Field(validation_alias="type", description="0 = PPT, 1 = SOE, 2 = SIO")
-    remaining_time: int = Field(validation_alias="remainingTime", default=0)
-    duration: int = Field(validation_alias="duration", default=0)
-    bonus_standard: int = Field(validation_alias="bonusStandard", default=0)
-    bonus_premium: int = Field(validation_alias="bonusPremium", default=0)
-    type_id: int = Field(validation_alias="typeId", default=0)
+    event_type: ClientInt = Field(validation_alias="type", description="0 = PPT, 1 = SOE, 2 = SIO")
+    remaining_time: ClientInt = Field(validation_alias="remainingTime", default=0)
+    duration: ClientInt = Field(validation_alias="duration", default=0)
+    bonus_standard: ClientInt = Field(validation_alias="bonusStandard", default=0)
+    bonus_premium: ClientInt = Field(validation_alias="bonusPremium", default=0)
+    type_id: ClientInt = Field(validation_alias="typeId", default=0)
     is_timeless_raw: int | str | bool | None = Field(validation_alias="isTimeless", default=None)
 
     def to_global_offer(self, now: float, wall_now: float) -> GlobalOffer | None:
@@ -775,9 +783,9 @@ class DynamicOfferEventResponse(BaseResponse):
 
     command = "dio"
 
-    offer_type: int = Field(validation_alias="T")
-    remaining_time: int = Field(validation_alias="RT", default=0)
-    discount_percent: int = Field(validation_alias="DP", default=0)
+    offer_type: ClientInt = Field(validation_alias="T")
+    remaining_time: ClientInt = Field(validation_alias="RT", default=0)
+    discount_percent: ClientInt = Field(validation_alias="DP", default=0)
 
     def to_global_offer(self, now: float, wall_now: float) -> GlobalOffer | None:
         if self.remaining_time <= 0:
