@@ -30,13 +30,23 @@ from empire_core.state.inventory import INVENTORY_SECTIONS, InventoryState
 from empire_core.state.login_data import LoginDataResponse
 from empire_core.state.messages import MailboxState
 from empire_core.state.movements import MOVEMENT_PARSE_WARN_INTERVAL, MovementState
+from empire_core.state.offers import GlobalOffersCallback, OfferState, PrivateOfferCallback, PrivateOffersCallback
 from empire_core.state.player import PlayerState
 from empire_core.state.progress import ProgressState
 from empire_core.state.quests import QuestState
 from empire_core.state.rewards import RewardsState
 from empire_core.state.treasure_maps import TREASURE_MAP_SECTIONS, TreasureMapState
 
-__all__ = ["MOVEMENT_PARSE_WARN_INTERVAL", "EventCallback", "EventsCallback", "GameState", "MovementEventCallback"]
+__all__ = [
+    "MOVEMENT_PARSE_WARN_INTERVAL",
+    "EventCallback",
+    "EventsCallback",
+    "GameState",
+    "GlobalOffersCallback",
+    "MovementEventCallback",
+    "PrivateOfferCallback",
+    "PrivateOffersCallback",
+]
 # gbd sections stamped under their own id, whether they came in a gbd or as a push.
 _TRACKED_SECTIONS = (
     "gpi",
@@ -276,6 +286,8 @@ _SUCCESS_ONLY = frozenset(
     | {"gam", "abr", "asr", "mcm"}
     # GMPCommand, GLPCommand (split.js lines 654067, 654016)
     | {"gmp", "glp"}
+    # Offer pushes and duration checks (POECommand, DIOCommand, ODCCommand); core_pol also accepts status 10005
+    | {"core_poe", "dio", "odc"}
 )
 
 
@@ -297,6 +309,7 @@ class GameState(
     TreasureMapState,
     CraftingState,
     ConstructionState,
+    OfferState,
 ):
     """
     Manages game state parsed from server packets.
@@ -586,6 +599,9 @@ class GameState(
         "gnci": "_handle_gnci",
         "psd": "_handle_psd",
         "skr": "_handle_skr",
+        "core_poe": "_handle_core_poe",
+        "dio": "_handle_dio",
+        "odc": "_handle_odc",
     }
 
     def update_from_packet(self, cmd_id: str, payload: dict[str, Any], error_code: int = 0) -> None:
@@ -632,6 +648,10 @@ class GameState(
                 # Only an applied list counts as loaded.
                 if self._handle_qli(payload):
                     self._packet_times[cmd_id] = time.time()
+            elif cmd_id == "core_pol":
+                # POLCommand accepts ALL_OK (0) and CoreErrorIdConstants.OK (10005).
+                if self._handle_core_pol(payload, error_code):
+                    self._packet_times[cmd_id] = time.time()
             elif handler_name:
                 self._packet_times[cmd_id] = time.time()
                 if ok or cmd_id not in _MOVEMENT_REPLIES:
@@ -648,6 +668,7 @@ class GameState(
                 self._apply_login(LoginDataResponse.carried_by(payload, _NESTED_SECTIONS[cmd_id]))
             self._advance_movements()
             self._expire_events()
+            self._expire_global_offers()
 
     def _handle_gbd(self, data: dict[str, Any]) -> set[str]:
         """Apply the login data, or the one section a push wraps in the same shape; see :meth:`_apply_login`."""

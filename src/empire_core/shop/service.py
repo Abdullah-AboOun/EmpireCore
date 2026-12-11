@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from empire_core.enums import CollectableKind, GGEError, PackageBuyType
 from empire_core.events.models import PackageShopEvent
 from empire_core.exceptions import CommandError, EventNotRunningError, NotEnoughSpecialCurrencyError
@@ -13,6 +15,14 @@ from empire_core.shop.models import (
     BuyEventPackageResponse,
     GetPackageBuyCountsRequest,
     PackageBuyCountsResponse,
+)
+from empire_core.shop.offers import (
+    CheckPrivateOfferDurationRequest,
+    CheckPrivateOfferDurationResponse,
+    GlobalOffer,
+    PayPrivateOfferRequest,
+    PayPrivateOfferResponse,
+    PrivateOffer,
 )
 
 
@@ -128,3 +138,52 @@ class ShopService(BaseService):
             if e.error is GGEError.NOT_ENOUGH_SPECIAL_CURRENCY:
                 raise NotEnoughSpecialCurrencyError(e.command, e.code, e.payload) from e
             raise
+
+    @property
+    def private_offers(self) -> dict[int, PrivateOffer]:
+        """Active private offers pushed by ``core_pol``, keyed by offer id."""
+        return self.client.state.get_private_offers()
+
+    @property
+    def global_offers(self) -> tuple[GlobalOffer, ...]:
+        """Active global/prime-time offers pushed by ``core_poe`` and ``dio``."""
+        return self.client.state.get_global_offers()
+
+    def check_private_offer_duration(self, offer_id: int, *, timeout: float = 5.0) -> CheckPrivateOfferDurationResponse:
+        """Ask the server for the remaining duration of a private offer (``odc``)."""
+        return self.request(
+            CheckPrivateOfferDurationRequest(offer_id=offer_id),
+            CheckPrivateOfferDurationResponse,
+            timeout=timeout,
+        )
+
+    def pay_private_offer(
+        self,
+        offer_id: int,
+        option_index: int | Iterable[int] = 0,
+        *,
+        spend_rubies: bool = False,
+        timeout: float = 5.0,
+    ) -> PayPrivateOfferResponse:
+        """
+        Purchase or accept a private offer option (``oop``).
+
+        Requires ``spend_rubies=True`` when any selected option has a positive ruby cost.
+
+        Client: ``BasicPrivateOfferData.sendOfferPay`` / ``sendOfferPayAll`` (Game.bundle)
+        """
+        offer = self.client.state.get_private_offer(offer_id)
+        if offer is None or offer.is_finished:
+            raise ValueError(f"private offer {offer_id} is not active")
+        indices = [option_index] if isinstance(option_index, int) else list(option_index)
+        if not indices:
+            raise ValueError("at least one option index is required")
+        if any(idx < 0 or idx >= len(offer.options) for idx in indices):
+            raise ValueError(f"private offer {offer_id}: invalid option indices {indices}")
+        rubies = sum(offer.options[idx].rubies_cost or 0 for idx in indices)
+        self._require_spend_rubies(
+            spend_rubies,
+            f"private offer {offer_id} costs {rubies} rubies" if rubies > 0 else None,
+        )
+        request = PayPrivateOfferRequest(offer_id=offer_id, option_indices=indices)
+        return self.request(request, PayPrivateOfferResponse, timeout=timeout, spend_rubies=spend_rubies)

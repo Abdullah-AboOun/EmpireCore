@@ -85,6 +85,7 @@ from empire_core.player.models.progress import (
 from empire_core.protocol.base import read_or_none
 from empire_core.quests.models import DailyQuests, Quest, QuestBook
 from empire_core.rewards.models import ActivityChestInfo
+from empire_core.shop.offers import GlobalOffer, PrivateOffer
 from empire_core.spy.models import MaxSpiesResponse, PlagueDoctorInfoResponse
 from empire_core.state.login_data import LoginDataResponse
 from empire_core.state.models import Castle, JoinedArea, PlacedBuilding, Player
@@ -218,6 +219,11 @@ class StateBase:
         self.special_server_castles: SpecialServerCastles | None = None
         # How often each package was bought, by package id, from gbc and sbp; swapped, never edited
         self.package_buy_counts: dict[PackageId, int] | None = None
+        # Private offers (core_pol, odc) and global/prime-time offers (core_poe, dio); swapped, never edited
+        self.private_offers: dict[int, PrivateOffer] = {}
+        self._private_offers_updated_at: float | None = None
+        self.global_offers: tuple[GlobalOffer, ...] = ()
+        self._global_offers_updated_at: float | None = None
 
         # The officers' school's programs, the hunter, the open citizen judgement and your hero; each replaced
         self.training_programs: TrainingProgramsResponse | None = None
