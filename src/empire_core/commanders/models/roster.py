@@ -7,6 +7,7 @@ Commands:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from collections import OrderedDict
@@ -540,8 +541,8 @@ class Castellan(LeaderBase):
 
 _L = TypeVar("_L", bound="LeaderBase")
 
-_READ_CACHE_SIZE = 4096
-_read_cache: OrderedDict[tuple[type, str], LeaderBase] = OrderedDict()
+_READ_CACHE_SIZE = 256  # Each model holds its equipment, so stay well above one account's leaders but small.
+_read_cache: OrderedDict[tuple[type, bytes], LeaderBase] = OrderedDict()
 _read_cache_lock = Lock()
 
 
@@ -554,7 +555,8 @@ def read_leader(model: type[_L], value: Any) -> _L:
     Raises ``ValidationError`` like ``model_validate``; a failed read is not kept.
     """
     try:
-        key = (model, json.dumps(value, separators=(",", ":")))
+        raw = json.dumps(value, separators=(",", ":")).encode()
+        key = (model, hashlib.blake2b(raw, digest_size=16).digest())  # Not the block itself, to keep it small.
     except (TypeError, ValueError):  # Not a JSON block, so not a packet's: read it directly.
         return model.model_validate(value)
     with _read_cache_lock:
