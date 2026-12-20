@@ -68,18 +68,20 @@ class CommanderState(StateBase):
                     held.append(skill)
             self.skills = self.skills.model_copy(update={"legendary_skill_ids": tuple(held)})
 
-    def get_commanders(self) -> CommanderRoster:
+    def get_commanders(self, *, copy: bool = True) -> CommanderRoster:
         """Your commanders and castellans as the last ``gli`` listed them.
 
         The login gbd brings them, and so does every reply that carries the list (``gli``,
         ``arl``, ``gla``, ``seq``, ``sdi``, ``sti`` and the attack and conquer info replies).
-        A copy: changing it changes nothing in state.
+        Returns a deep copy by default so callers may edit it without affecting state;
+        pass ``copy=False`` for a shared read-only view that callers must not edit.
 
         Raises:
             StateNotLoadedError: No login has brought it
         """
         with self._lock:
-            return loaded(self.commanders, "Commanders").model_copy(deep=True)
+            roster = loaded(self.commanders, "Commanders")
+            return roster.model_copy(deep=True) if copy else roster
 
     def get_skills(self) -> SkillList | None:
         """Your Legendary and sceat skills as the last ``skl`` listed them; None until one arrived.

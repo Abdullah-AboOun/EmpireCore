@@ -8,13 +8,14 @@ Commands:
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
-from collections import OrderedDict
+import weakref
+from collections import deque
 from functools import partial
 from threading import Lock
 from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeVar
 
+import pydantic_core
 from pydantic import (
     BeforeValidator,
     Field,
@@ -541,34 +542,54 @@ class Castellan(LeaderBase):
 
 _L = TypeVar("_L", bound="LeaderBase")
 
-_READ_CACHE_SIZE = 256  # Each model holds its equipment, so stay well above one account's leaders but small.
-_read_cache: OrderedDict[tuple[type, bytes], LeaderBase] = OrderedDict()
+# Weakly reference parsed leaders so active commanders across all accounts stay cached
+# with zero extra model RAM, while superseded or disconnected copies are freed immediately.
+_read_cache: dict[tuple[type, bytes], weakref.ref[LeaderBase]] = {}
+_dead_keys: deque[tuple[tuple[type, bytes], weakref.ref[LeaderBase]]] = deque()
 _read_cache_lock = Lock()
 
 
+def _make_dead_callback(key: tuple[type, bytes]) -> Any:
+    def _on_dead(ref: weakref.ref[LeaderBase]) -> None:
+        _dead_keys.append((key, ref))
+
+    return _on_dead
+
+
 def read_leader(model: type[_L], value: Any) -> _L:
-    """``model.model_validate(value)``, shared with every earlier read of the same block.
+    """``model.model_validate(value)``, shared with every live read of the same block.
 
     The server repeats the same commander, all its equipment included, in every
     movement it leads and in every ``gli``, and reading one is a pure function of
-    its block, so equal blocks share one model. Callers must not edit it.
-    Raises ``ValidationError`` like ``model_validate``; a failed read is not kept.
+    its block, so equal blocks share one model while any caller holds it. Callers
+    must not edit it. Raises ``ValidationError`` like ``model_validate``; a failed
+    read is not kept.
     """
+    if not isinstance(value, dict):
+        return model.model_validate(value)
     try:
-        raw = json.dumps(value, separators=(",", ":")).encode()
-        key = (model, hashlib.blake2b(raw, digest_size=16).digest())  # Not the block itself, to keep it small.
+        raw = pydantic_core.to_json(value)
+        key = (model, hashlib.blake2b(raw, digest_size=16).digest())
     except (TypeError, ValueError):  # Not a JSON block, so not a packet's: read it directly.
         return model.model_validate(value)
     with _read_cache_lock:
-        cached = _read_cache.get(key)
-        if cached is not None:
-            _read_cache.move_to_end(key)
-            return cached  # type: ignore[return-value]
+        ref = _read_cache.get(key)
+        if ref is not None:
+            cached = ref()
+            if cached is not None:
+                return cached  # type: ignore[return-value]
     leader = model.model_validate(value)
     with _read_cache_lock:
-        _read_cache[key] = leader
-        if len(_read_cache) > _READ_CACHE_SIZE:
-            _read_cache.popitem(last=False)
+        while _dead_keys:
+            dead_key, dead_ref = _dead_keys.popleft()
+            if _read_cache.get(dead_key) is dead_ref:
+                del _read_cache[dead_key]
+        existing = _read_cache.get(key)
+        if existing is not None:
+            cached = existing()
+            if cached is not None:
+                return cached  # type: ignore[return-value]
+        _read_cache[key] = weakref.ref(leader, _make_dead_callback(key))
     return leader
 
 
