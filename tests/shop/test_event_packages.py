@@ -22,13 +22,20 @@ ITEMS = {
         {"packageID": "61", "packageType": "item", "packagePriceC2": "150", "equipmentAmount": "1"},
         {"packageID": "62", "packageType": "deco", "costLegendaryToken": "50", "buildingID": "381", "stock": "2"},
         {"packageID": "63", "packageType": "resources", "fillUpResourceStorage": "1", "amountWood": "10000000"},
+        {"packageID": "65", "packageType": "relicItem", "costAquamarine": "50000", "relicEquipments": "1", "stock": 4},
         {"packageID": "64", "packageType": "unit", "costLegendaryToken": "10", "unitID": "1", "unitAmount": "5"},
     ],
     "events": [{"eventID": "42", "eventType": "Merchant", "packageIDs": "60+61+62+63"}],
+    "slums": [
+        {"slumID": "1", "kID": "4", "slumLevel": "1", "packageIDs": "65"},
+        {"slumID": "2", "kID": "3", "slumLevel": "1", "packageIDs": "60"},
+        {"slumID": "3", "kID": "3", "slumLevel": "2", "packageIDs": "62"},
+    ],
 }
 
 CASTLE = 1001
 FOREIGN_KINGDOM_CASTLE = 2002
+STORM_CASTLE = 3003
 
 
 def _castle(castle_id: int, kingdom: Kingdom) -> dict:
@@ -38,6 +45,7 @@ def _castle(castle_id: int, kingdom: Kingdom) -> dict:
 def _client(replies: dict | None = None, *, entry: dict | None = None):
     state = GameState()
     gcl = {"C": [_castle(CASTLE, Kingdom.GREEN), _castle(FOREIGN_KINGDOM_CASTLE, Kingdom.FIRE)]}
+    gcl["C"].append(_castle(STORM_CASTLE, Kingdom.STORM))
     state.update_from_packet("gbd", {"gpi": {"PID": 1}, "gcl": gcl})
     state.update_from_packet("sei", {"E": [entry or {"EID": 42, "RS": 600, "PIDS": "64"}]})
     client = make_client(replies, state=state)
@@ -141,6 +149,32 @@ def test_refusals_send_nothing(package_id, amount, message):
 
     with pytest.raises(ValueError, match=message):
         client.shop.buy_event_package(Event.TRAVELING_MERCHANT_EVENT, PackageId(package_id), CASTLE, amount)
+    assert conn(client).request_payloads == []
+
+
+def test_a_storm_islands_package_is_bought_from_the_slum():
+    client = _client(_bought(65))
+
+    client.shop.buy_slum_package(PackageId(65), STORM_CASTLE, 3)
+
+    assert conn(client).request_payloads == [
+        ("sbp", {"PID": 65, "BT": 3, "TID": -1, "AMT": 3, "KID": 4, "AID": -1, "PC2": -1, "BA": 0, "PWR": 0, "_PO": -1})
+    ]
+
+
+def test_a_slum_sells_only_its_kingdoms_reached_levels_and_stock():
+    client = _client(_bought(60))
+    client.state.update_from_packet("kpi", {"UL": [{"KID": 3, "U": 1, "SL": 1}]})
+    client.state.update_from_packet("gbc", {"PL": [{"PID": 65, "AMT": 3}]})
+
+    assert [p.package_id for p in client.shop.slum_packages(Kingdom.FIRE)] == [60]
+    for package_id, castle_id, amount, message in (
+        (62, FOREIGN_KINGDOM_CASTLE, 1, "does not sell package 62"),
+        (65, CASTLE, 1, "does not sell package 65"),
+        (65, STORM_CASTLE, 2, "2 asked, 1 left"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            client.shop.buy_slum_package(PackageId(package_id), castle_id, amount)
     assert conn(client).request_payloads == []
 
 

@@ -323,6 +323,16 @@ rubies for the costs you lack, as the game's resource dialog offers. A package p
 fill-up packages) is refused, and so is more than its stock leaves; a refusal
 for lack of an event currency raises `NotEnoughSpecialCurrencyError`.
 
+A kingdom's slum sells packages without an event. On the Storm Islands that is Luna's trade boat, which sells
+for aquamarine:
+
+```python
+for package in client.shop.slum_packages(Kingdom.STORM):
+    print(package.package_id, package.costs, package.rewards)
+
+client.shop.buy_slum_package(package, storm_castle_id, amount=1)
+```
+
 ## When an event is not running
 
 An event runs from the `sei` packet that names it until a `see` push ends it or

@@ -1,10 +1,10 @@
-"""Event shops: buying a package at its fixed price, and how often you bought each."""
+"""Event and slum shops: buying a package at its fixed price, and how often you bought each."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 
-from empire_core.enums import CollectableKind, GGEError, PackageBuyType
+from empire_core.enums import CollectableKind, GGEError, Kingdom, PackageBuyType
 from empire_core.events.models import PackageShopEvent
 from empire_core.exceptions import CommandError, EventNotRunningError, NotEnoughSpecialCurrencyError
 from empire_core.gamedata import PackageDef, PackageId
@@ -28,7 +28,7 @@ from empire_core.shop.offers import (
 
 class ShopService(BaseService):
     """
-    The packages events' shops sell for a fixed price in coins, rubies or event currencies.
+    The packages events' and slums' shops sell for a fixed price in coins, rubies, goods or event currencies.
 
     Reached as client.shop.
     """
@@ -112,6 +112,85 @@ class ShopService(BaseService):
         )
         if sold is None:
             raise ValueError(f"event {running.event_id} does not sell package {package_id}")
+        return self._buy_package(
+            sold,
+            PackageBuyType.EVENT,
+            int(running.event_id),
+            castle_id,
+            amount,
+            spend_rubies=spend_rubies,
+            timeout=timeout,
+        )
+
+    def slum_packages(self, kingdom: Kingdom) -> tuple[PackageDef, ...]:
+        """
+        The packages a kingdom's slum sells you, those of the levels reached. The Storm Islands' slum is Luna's trade
+        boat, which sells for aquamarine and has no levels to reach.
+
+        A package may still be refused for your level (``PackageDef.min_level`` and the limits beside it).
+
+        Raises:
+            GameDataNotLoadedError: The game data cannot be loaded
+
+        Client: ``CastleSlumPackageDialog.getItemListVOs``, and ``CastleAquamarineShopDialog.getItemListVOs`` for the
+        Storm Islands
+        """
+        data = self._require_game_data()
+        kingdoms = self.client.state.get_kingdoms()
+        unlock = kingdoms.kingdom(kingdom) if kingdoms is not None else None
+        reached = unlock.slum_level if unlock is not None else 0
+        return tuple(
+            data.packages[package_id]
+            for row in data.slums
+            if row.kingdom_id == kingdom and (kingdom == Kingdom.STORM or row.level <= reached)
+            for package_id in row.package_ids
+            if package_id in data.packages
+        )
+
+    def buy_slum_package(
+        self,
+        package: PackageDef | PackageId,
+        castle_id: int,
+        amount: int = 1,
+        *,
+        spend_rubies: bool = False,
+        timeout: float = 5.0,
+    ) -> BuyEventPackageResponse:
+        """
+        Buy a package from the slum of the kingdom one of your castles is in, such as Luna's trade boat on the Storm
+        Islands, which sells for aquamarine.
+
+        The checks and ``spend_rubies`` are those of :meth:`buy_event_package`.
+
+        Raises:
+            ValueError: The slum does not sell the package, or :meth:`buy_event_package` would refuse it
+            UnknownCastleError: The castle is not one of yours
+            GameDataNotLoadedError: The game data cannot be loaded
+            CommandError: The server refused
+
+        Client: ``AMerchantBuyDialog.getBuyType`` and ``getBuyTypeId``, opened without an event
+        """
+        kingdom = self._require_own_castle(castle_id).kingdom_id
+        package_id = package.package_id if isinstance(package, PackageDef) else package
+        sold = next((p for p in self.slum_packages(kingdom) if p.package_id == package_id), None)
+        if sold is None:
+            raise ValueError(f"the slum of kingdom {kingdom} does not sell package {package_id}")
+        return self._buy_package(
+            sold, PackageBuyType.SLUM, -1, castle_id, amount, spend_rubies=spend_rubies, timeout=timeout
+        )
+
+    def _buy_package(
+        self,
+        sold: PackageDef,
+        buy_type: PackageBuyType,
+        buy_type_id: int,
+        castle_id: int,
+        amount: int,
+        *,
+        spend_rubies: bool,
+        timeout: float,
+    ) -> BuyEventPackageResponse:
+        package_id = sold.package_id
         if sold.has_custom_price:
             raise ValueError(f"package {package_id} is priced by your storages, which is not supported")
         bought = self.bought_count(sold)
@@ -125,8 +204,8 @@ class ShopService(BaseService):
         castle = self._require_own_castle(castle_id)
         request = BuyEventPackageRequest(
             package_id=package_id,
-            buy_type=PackageBuyType.EVENT,
-            buy_type_id=int(running.event_id),
+            buy_type=buy_type,
+            buy_type_id=buy_type_id,
             amount=amount,
             kingdom=castle.kingdom_id,
             castle_id=castle.id if sold.places_building else -1,
