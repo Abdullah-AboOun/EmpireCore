@@ -1,7 +1,7 @@
 """
 Typed rows of the alliance tables: ranks and their rights, glory levels, help requests, the Grand Tournament's
 quests, the forge, the treasury's donatables, and Beyond the Horizon's alliance towers, robber barons, phase
-triggers and rank rewards.
+triggers and rank rewards, and what subscriptions grant.
 
 Each model reads the columns its client value object reads, with the same defaults.
 """
@@ -25,7 +25,7 @@ from empire_core.protocol.js import js_int32, js_parse_float, js_parse_int, js_t
 
 from .collectables import Collectable
 from .lenient import GameDataId, GameDataKey
-from .models import DefaultCommanderId, _parse_int_or_default, _Row
+from .models import DefaultCommanderId, EffectSpecRow, _parse_int_or_default, _Row
 from .tables import HorizonScoringId, RewardId, _client_bool, _text, row_id
 from .tables_castle import ResourceId
 
@@ -56,6 +56,9 @@ HorizonRankRewardId = NewType("HorizonRankRewardId", int)
 
 HorizonRewardSetId = NewType("HorizonRewardSetId", int)
 """The reward set that groups :attr:`GameData.horizon_rank_rewards` rows. Not a ``rewards`` row."""
+
+SubscriptionBuffId = NewType("SubscriptionBuffId", int)
+"""The id of a ``subscriptionsBuffs`` row, a subscription bonus that :attr:`GameData.subscription_buffs` describes."""
 
 
 def _parse_int(value: object) -> int:
@@ -539,6 +542,43 @@ class HorizonRankRewardDef(_Row):
         return _parse_int_or_default(value, 0)
 
 
+class SubscriptionBuffDef(EffectSpecRow):
+    """
+    What a subscription grants, or what an alliance's subscribers grant all its members.
+
+    An alliance's rows come in series, one per bonus: of a series only the row with the most
+    ``required_members`` that ``client.alliance.get_subscriber_count()`` reaches applies
+    (``SubscriptionData.getHighestBuffVOBySeriesId``).
+
+    Client: ``XmlSubscriptionBuffVO.parseXml`` (items v791.03 bundle), kept by ``SubscriptionData``
+    """
+
+    subscription_buff_id: SubscriptionBuffId = Field(validation_alias="subscriptionBuffID", description="The bonus")
+    subscription_type_id: int = Field(
+        validation_alias="subscriptionTypeID",
+        default=-1,
+        description="The subscription: 1 the player's, 2 the alliance's subscribers, 3 the player's premium one",
+    )
+    tier: int = Field(default=-1, description="Its subscription tier")
+    display_order: int = Field(validation_alias="displayOrder", default=-1, description="Its place in the overview")
+    series_id: int = Field(
+        validation_alias="seriesID", default=-1, description="The alliance bonus it is a step of; -1 for none"
+    )
+    required_members: int = Field(
+        validation_alias="requiredMembers", default=-1, description="Alliance subscribers it needs; -1 for none"
+    )
+
+    @field_validator("subscription_buff_id", mode="before")
+    @classmethod
+    def _id(cls, value: object) -> int:
+        return row_id(value)
+
+    @field_validator("subscription_type_id", "tier", "display_order", "series_id", "required_members", mode="before")
+    @classmethod
+    def _int_column(cls, value: object) -> int:
+        return _parse_int_or_default(value, -1)
+
+
 __all__ = [
     "AllianceForgeLevelDef",
     "AllianceGloryLevelDef",
@@ -560,5 +600,7 @@ __all__ = [
     "HorizonRankRewardDef",
     "HorizonRankRewardId",
     "HorizonRewardSetId",
+    "SubscriptionBuffDef",
+    "SubscriptionBuffId",
     "is_glory_reward_column",
 ]

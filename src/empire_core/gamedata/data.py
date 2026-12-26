@@ -214,6 +214,8 @@ from .tables_alliance import (
     HorizonRankRewardDef,
     HorizonRankRewardId,
     HorizonRewardSetId,
+    SubscriptionBuffDef,
+    SubscriptionBuffId,
     is_glory_reward_column,
 )
 from .tables_castle import (
@@ -537,6 +539,7 @@ _CACHED_MODELS = (
     HorizonDungeonDef,
     HorizonPhaseTriggerDef,
     HorizonRankRewardDef,
+    SubscriptionBuffDef,
     GeneralSlotDef,
     GeneralSkillTierDef,
     GeneralXpItemDef,
@@ -884,6 +887,7 @@ _TABLES: dict[str, _TableSource] = {
         "allianceBattleGroundPhaseTriggers", HorizonPhaseTriggerDef, "phase_trigger_id"
     ),
     "horizon_rank_rewards": _TableSource("allianceBattleGroundRankRewards", HorizonRankRewardDef, "rank_reward_id"),
+    "subscription_buffs": _TableSource("subscriptionsBuffs", SubscriptionBuffDef, "subscription_buff_id"),
     "general_slots": _TableSource("generalSlots", GeneralSlotDef, "slot_id"),
     "general_skill_tiers": _TableSource("generalSkillTiers", GeneralSkillTierDef, "tier_id"),
     "general_xp_items": _TableSource("generalXpItems", GeneralXpItemDef, "currency_id"),
@@ -1665,6 +1669,11 @@ class GameData(EmpireModel):
     def alliance_treasury_donatables(self) -> Table[AllianceTreasuryDonatableId, AllianceTreasuryDonatableDef]:
         """The goods the alliance treasury takes (``allianceFundsDonatables``), by row id."""
         return self._table("alliance_treasury_donatables")
+
+    @cached_property
+    def subscription_buffs(self) -> Table[SubscriptionBuffId, SubscriptionBuffDef]:
+        """What subscriptions and an alliance's subscribers grant (``subscriptionsBuffs``), by row id."""
+        return self._table("subscription_buffs")
 
     @cached_property
     def alliance_towers(self) -> Table[AllianceTowerId, AllianceTowerDef]:

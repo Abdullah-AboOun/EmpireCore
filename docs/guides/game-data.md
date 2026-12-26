@@ -43,7 +43,8 @@ taking its `len()` validates every row once. Besides the ones above, these are
 alliance contracts (`DaimyoContractDef`) in the items' order. Rows the game
 names by nothing are keyed by an id type instead: `effect_caps` by
 `EffectCapId` (the cap an effect's `cap_id` names), `alliance_buffs` by
-`AllianceBuffId`, `default_commanders` by `DefaultCommanderId` (the negative
+`AllianceBuffId`, `subscription_buffs` by `SubscriptionBuffId`,
+`default_commanders` by `DefaultCommanderId` (the negative
 commander ids; `get_default_commander(id)`) and `sceat_skill_trees` by
 `SceatSkillTreeId`, each tree with its Hall of Legends tab. The tables the game
 keys by a number rather than an id are keyed by plain int: `attack_slots` by

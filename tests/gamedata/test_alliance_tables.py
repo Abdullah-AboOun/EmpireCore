@@ -21,6 +21,7 @@ from empire_core.events.status_models import GrandTournamentQuestSlot
 from empire_core.gamedata import (
     AllianceTowerId,
     AllianceTreasuryDonatableId,
+    Effect,
     GameData,
     GrandTournamentQuestId,
     HorizonDungeonId,
@@ -354,3 +355,29 @@ def test_grand_tournament_quest_slots_name_their_quest():
     slot = GrandTournamentQuestSlot.model_validate({"slot_id": 0, "QID": "12", "PID": -1, "RS": 0})
 
     assert slot.alliance_quest_id == GrandTournamentQuestId(12)
+
+
+def test_subscription_buffs_read_an_alliance_series():
+    data = GameData.parse(
+        "791.03",
+        {
+            "subscriptionsBuffs": [
+                {"subscriptionBuffID": "1", "subscriptionTypeID": "1", "tier": "10", "effects": "188&-15"},
+                {
+                    "subscriptionBuffID": "41",
+                    "seriesID": "6",
+                    "requiredMembers": "25",
+                    "subscriptionTypeID": "2",
+                    "tier": "1",
+                    "effects": "134&5",
+                    "displayOrder": "6",
+                },
+            ]
+        },
+    )
+
+    own, alliance = data.subscription_buffs.values()
+    assert (own.series_id, own.required_members, own.effects[0].value) == (-1, -1, -15)
+    assert (alliance.series_id, alliance.required_members, alliance.subscription_type_id) == (6, 25, 2)
+    assert alliance.effects[0].effect_id is Effect.TRANSPORT_TAX_DECREASE_BOOST_ISLAND
+    assert alliance.effects[0].value == 5

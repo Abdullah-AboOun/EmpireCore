@@ -303,6 +303,8 @@ from .tables_alliance import (
     HorizonRankRewardDef,
     HorizonRankRewardId,
     HorizonRewardSetId,
+    SubscriptionBuffDef,
+    SubscriptionBuffId,
 )
 from .tables_castle import (
     BuildingPositionDef,
@@ -870,6 +872,8 @@ __all__ = [
     "HorizonRankRewardDef",
     "HorizonRankRewardId",
     "HorizonRewardSetId",
+    "SubscriptionBuffDef",
+    "SubscriptionBuffId",
     "GeneralAbilityEffectDef",
     "GeneralAbilityEffectId",
     "GeneralSkillTierDef",

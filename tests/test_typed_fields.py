@@ -166,6 +166,8 @@ GAME_DATA_SCALAR_IDS: dict[str, str] = {
     "gamedata.tables.OasisSettlementDef.trade_group_id": "trade groups group oasis_trades rows; no table",
     "gamedata.tables.OasisTradeDef.trade_group_id": "trade groups group oasis_trades rows; no table",
     "gamedata.tables_alliance.AllianceForgeLevelDef.forge_id": "the row's own id; the client keys the forge by level",
+    "gamedata.tables_alliance.SubscriptionBuffDef.series_id": "groups an alliance bonus's steps; no table describes it",
+    "gamedata.tables_alliance.SubscriptionBuffDef.subscription_type_id": "client constants; no table names it",
 }
 """Game-data row fields named ``*_id`` that hold a plain int, each with why no enum types it."""
 
